@@ -1,0 +1,1009 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Citizen's Edge Companion HTTP routes",
+    "version": "3.9.0",
+    "description": "Generated from docs/http-routes.json. Same port, token and Origin rules as the WebSocket API (docs/PROTOCOL.md)."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:47823"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "summary": "The Companion's own page (the live UI)",
+        "description": "The embedded UI (`web/out`, compiled in). `/dir/` is `dir/index.html`, `/dir` redirects (308) to `/dir/`, a file is the file, anything else is `404.html` with status 404. HEAD works too. Hashed build files (`/_next/static/`) are cached for a year, pages are `no-cache`; every reply carries a Content-Security-Policy (`default-src 'self'`), `nosniff` and `Referrer-Policy: no-referrer`. A request whose Host is not this daemon (127.0.0.1, localhost or [::1] with its port) is refused with 421 before anything is served. `CE_UI_DIR` serves a directory instead, on the loopback listener only (development).",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The page or file",
+            "content": {
+              "text/html or the file's type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "A directory without its trailing slash; Location has it",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file (the UI's `404.html`)",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header is not this daemon",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ui-config": {
+      "get": {
+        "summary": "What the Companion's own page needs to connect",
+        "description": "Returns `{ wsUrl, token, version, scope }`: the WebSocket address (`ws://127.0.0.1:<port>/ws`), the current access token, the Companion's version and the scope the page will hold (`admin`). Same origin only: the Host must name this daemon and the Origin, when the browser sends one, must be the Companion's own; anything else is 403. It also needs the session that `POST /ui-session` gives for a launch ticket, sent as the `X-CE-Session` header, because the `Host` and `Origin` headers prove nothing (any program on this PC can send them): without it the answer is 401 `{ error, launch: true }` and no token. Never cached (`Cache-Control: no-store`). Not offered to a LAN client.",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "`{ wsUrl, token, version, scope }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session: open the page from the launch link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the Companion's own origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ui-session": {
+      "post": {
+        "summary": "Start a session from a launch ticket",
+        "description": "Body `{ ticket }`: the one-time ticket in the address the Companion shows (`#launch=<ticket>`, `launchUrl` in `status`; a fragment is never sent to the server, so the page reads it and posts it here). A right ticket is spent and the answer carries `session`, a value signed with the access token and stored nowhere, so it survives a restart and ends when the token changes (a day at most). The page keeps it in `sessionStorage` and sends it as `X-CE-Session`. It is deliberately not a cookie: a browser sends cookies to every server on 127.0.0.1, whatever its port. A ticket is random, lives ten minutes and works once, and again for 30 seconds after (a link loaded twice). A refusal is `401` with `why`: `spent`, `expired` or `unknown`. This PC only, and the `Origin`, when sent, must be the page's own (403 otherwise; a LAN client is refused too). Wrong, spent and expired tickets all answer 401.",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "`{ ok: true, session }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ticket not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the Companion's own origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Not a POST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pair/redeem": {
+      "post": {
+        "summary": "Redeem a LAN pairing code for a device token",
+        "description": "Body `{ code, name }`: the one-time code from `remote.pair.start` and the device's name (up to 40 characters). No token: the code is the credential. The `Origin`, when sent, must be the page's own. A right code returns `{ token, scope: \"control\", deviceId }` once; the Companion keeps only a hash. Wrong, expired, used and burned codes all answer 401; at most 20 calls a minute overall (429, `Retry-After`).",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "`{ token, scope, deviceId }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, code or name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Code not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the page's own origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The most devices are already paired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/captures/{id}/image": {
+      "get": {
+        "summary": "The screenshot",
+        "description": "The capture's image as saved (PNG, or a JPEG preview once the capture has been reduced by storage tiering).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The capture id, e.g. C-261125-214310-482"
+          }
+        ],
+        "security": [
+          {
+            "pairingToken": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "origin not allowed (a browser page must match the Origin allowlist)"
+          },
+          "401": {
+            "description": "invalid token"
+          },
+          "405": {
+            "description": "method not allowed"
+          },
+          "404": {
+            "description": "capture image missing",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error"
+          },
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png or image/jpeg": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The capture image has expired",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/captures/{id}/image-url": {
+      "get": {
+        "summary": "A signed URL for the screenshot",
+        "description": "Returns `{ url, expiresAt }`: a path (`/captures/<id>/image?exp=&sig=`) that shows the image without the access token, valid until `expiresAt` (unix seconds, 5 to 10 minutes away) and for that one image only. The same URL is returned within a 5-minute window. Load it with `<img src>` on the page's own origin, prefixed with the Companion's base URL; on an error, ask for a fresh URL once and retry.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The capture id, e.g. C-261125-214310-482"
+          }
+        ],
+        "security": [
+          {
+            "pairingToken": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "origin not allowed (a browser page must match the Origin allowlist)"
+          },
+          "401": {
+            "description": "invalid token (the token belongs in the Authorization header)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "method not allowed"
+          },
+          "404": {
+            "description": "unknown capture",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error"
+          },
+          "200": {
+            "description": "`{ url, expiresAt }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The capture image has expired",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/captures/{id}/bundle": {
+      "get": {
+        "summary": "The capture bundle",
+        "description": "A stored (uncompressed) zip with the image and its sidecar JSON, sent as an attachment named `<id>.zip`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The capture id, e.g. C-261125-214310-482"
+          }
+        ],
+        "security": [
+          {
+            "pairingToken": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "origin not allowed (a browser page must match the Origin allowlist)"
+          },
+          "401": {
+            "description": "invalid token"
+          },
+          "405": {
+            "description": "method not allowed"
+          },
+          "404": {
+            "description": "unknown capture, or a path that is not one of these routes"
+          },
+          "500": {
+            "description": "internal error"
+          },
+          "200": {
+            "description": "Image and sidecar",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The capture image has expired",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/captures/{id}/ocr": {
+      "get": {
+        "summary": "The OCR result",
+        "description": "The OCR detail file for the capture (validated against `ocrDetail` in protocol.schema.json).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The capture id, e.g. C-261125-214310-482"
+          }
+        ],
+        "security": [
+          {
+            "pairingToken": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "origin not allowed (a browser page must match the Origin allowlist)"
+          },
+          "401": {
+            "description": "invalid token"
+          },
+          "405": {
+            "description": "method not allowed"
+          },
+          "404": {
+            "description": "no OCR detail for this capture",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error"
+          },
+          "200": {
+            "description": "The OCR detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "areaModes": {
+                      "additionalProperties": {
+                        "enum": [
+                          "fixed",
+                          "detected"
+                        ],
+                        "type": "string"
+                      },
+                      "propertyNames": {
+                        "enum": [
+                          "perf-overlay",
+                          "target-panel",
+                          "chat",
+                          "aim-centre",
+                          "canopy-markers",
+                          "on-foot-hotkeys",
+                          "on-foot-status"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "areaProfile": {
+                      "type": "string"
+                    },
+                    "chromeInsets": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "bottom": {
+                          "type": "number"
+                        },
+                        "left": {
+                          "type": "number"
+                        },
+                        "right": {
+                          "type": "number"
+                        },
+                        "top": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "top",
+                        "left",
+                        "right",
+                        "bottom"
+                      ],
+                      "type": "object"
+                    },
+                    "detections": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "area": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "perf-overlay",
+                                  "target-panel",
+                                  "chat",
+                                  "aim-centre",
+                                  "canopy-markers",
+                                  "on-foot-hotkeys",
+                                  "on-foot-status"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "colour": {
+                            "enum": [
+                              "white",
+                              "cyan",
+                              "green",
+                              "red"
+                            ],
+                            "type": "string"
+                          },
+                          "confidence": {
+                            "type": "number"
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "enum": [
+                              "kept",
+                              "dropped"
+                            ],
+                            "type": "string"
+                          },
+                          "pass": {
+                            "enum": [
+                              "classify",
+                              "full",
+                              "contrast",
+                              "colour"
+                            ],
+                            "type": "string"
+                          },
+                          "quad": {
+                            "items": false,
+                            "maxItems": 4,
+                            "minItems": 4,
+                            "prefixItems": [
+                              {
+                                "items": false,
+                                "maxItems": 2,
+                                "minItems": 2,
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "type": "array"
+                              },
+                              {
+                                "items": false,
+                                "maxItems": 2,
+                                "minItems": 2,
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "type": "array"
+                              },
+                              {
+                                "items": false,
+                                "maxItems": 2,
+                                "minItems": 2,
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "type": "array"
+                              },
+                              {
+                                "items": false,
+                                "maxItems": 2,
+                                "minItems": 2,
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "type": "array"
+                              }
+                            ],
+                            "type": "array"
+                          },
+                          "reason": {
+                            "enum": [
+                              "low-confidence",
+                              "label",
+                              "outside-roi",
+                              "outside-areas",
+                              "duplicate",
+                              "ignored-screen",
+                              "own-handle",
+                              "unimportant"
+                            ],
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "pass",
+                          "text",
+                          "confidence",
+                          "quad",
+                          "outcome"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "frame": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "width": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "rois": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "height": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "pass": {
+                            "enum": [
+                              "classify",
+                              "full",
+                              "contrast",
+                              "colour",
+                              "parse"
+                            ],
+                            "type": "string"
+                          },
+                          "width": {
+                            "type": "number"
+                          },
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "pass",
+                          "x",
+                          "y",
+                          "width",
+                          "height"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "tableMode": {
+                      "enum": [
+                        "fixed",
+                        "detected"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "const": 2,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "frame",
+                    "rois",
+                    "detections"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/captures/{id}/annotations": {
+      "get": {
+        "summary": "Read annotations",
+        "description": "The capture's annotations: `{ id, kind, ... }`, an empty set when there are none.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The capture id, e.g. C-261125-214310-482"
+          }
+        ],
+        "security": [
+          {
+            "pairingToken": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "origin not allowed (a browser page must match the Origin allowlist)"
+          },
+          "401": {
+            "description": "invalid token"
+          },
+          "405": {
+            "description": "method not allowed"
+          },
+          "404": {
+            "description": "unknown capture, or a path that is not one of these routes"
+          },
+          "500": {
+            "description": "internal error"
+          },
+          "200": {
+            "description": "The annotations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save annotations",
+        "description": "Replaces the capture's annotations. Refused (409) when the capture has been reduced to a preview, since annotations need the full-resolution image; an oversized body is refused (413).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The capture id, e.g. C-261125-214310-482"
+          }
+        ],
+        "security": [
+          {
+            "pairingToken": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "origin not allowed (a browser page must match the Origin allowlist)"
+          },
+          "401": {
+            "description": "invalid token"
+          },
+          "405": {
+            "description": "method not allowed"
+          },
+          "404": {
+            "description": "unknown capture, or a path that is not one of these routes"
+          },
+          "500": {
+            "description": "internal error"
+          },
+          "200": {
+            "description": "The stored annotations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid annotations: <reason>",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The capture is only a preview",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body too large",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/captures/{id}/rows/{row}/crop": {
+      "get": {
+        "summary": "The raw cut of a commodity row",
+        "description": "The PNG crop of one commodity-terminal row (`row` counts from 0). `?refresh=1` regenerates it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The capture id, e.g. C-261125-214310-482"
+          },
+          {
+            "name": "row",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "security": [
+          {
+            "pairingToken": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "origin not allowed (a browser page must match the Origin allowlist)"
+          },
+          "401": {
+            "description": "invalid token"
+          },
+          "405": {
+            "description": "method not allowed"
+          },
+          "404": {
+            "description": "unknown row or crop",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal error"
+          },
+          "200": {
+            "description": "The row crop",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad row",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The crop cannot be made (the capture is only a preview)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "pairingToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The pairing token in the data dir, sent as `Authorization: Bearer <token>`. A token in the URL is refused."
+      }
+    }
+  }
+}
