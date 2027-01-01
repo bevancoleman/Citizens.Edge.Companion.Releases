@@ -1,0 +1,7 @@
+/* Diagrams: a fixed-height frame to pan and zoom inside, with a small button bar. See mermaid-init.js. */
+pre.mermaid.diagram { position: relative; height: var(--diagram-h, 70vh); box-sizing: border-box; padding: 34px 0 0; overflow: hidden; border: 1px solid var(--table-border-color, #888); border-radius: 4px; background: var(--bg, transparent); cursor: grab; }
+pre.mermaid.diagram:active { cursor: grabbing; }
+pre.mermaid.diagram svg { display: block; }
+.diagram-bar { position: absolute; top: 4px; right: 6px; z-index: 2; display: flex; gap: 4px; }
+.diagram-bar button { padding: 2px 8px; font: inherit; color: var(--fg); background: var(--theme-popup-bg, var(--bg)); border: 1px solid var(--table-border-color, #888); border-radius: 3px; cursor: pointer; }
+pre.mermaid.diagram-full { position: fixed; inset: 0; z-index: 1000; height: 100vh; border-radius: 0; background: var(--bg); }
